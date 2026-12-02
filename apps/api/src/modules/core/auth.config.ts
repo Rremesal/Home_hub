@@ -3,8 +3,8 @@ import { organization } from "better-auth/plugins";
 import { APIError } from "better-auth/api";
 import { betterAuth } from "better-auth";
 
+import { LOCALES } from "./user/user.schema.ts";
 import * as schema from "../../db/schema.ts";
-import { LOCALES } from "./auth.schema.ts";
 import { config } from "../../config.ts";
 import { db } from "../../db/index.ts";
 

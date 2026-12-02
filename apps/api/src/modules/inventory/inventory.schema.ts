@@ -15,7 +15,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { defineRelationsPart, sql } from "drizzle-orm";
 
-import { organization, user } from "../auth/auth.schema.ts";
+import { organization } from "../core/household/household.schema.ts";
+import { user } from "../core/user/user.schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
