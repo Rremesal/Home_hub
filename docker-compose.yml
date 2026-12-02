@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-homehub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homehub}
+      POSTGRES_DB: ${POSTGRES_DB:-homehub}
+    ports:
+      # 5433 on the host: avoids clashing with a locally installed Postgres on 5432.
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-homehub}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible file storage (photos, receipts).
+  storage:
+    image: rustfs/rustfs:1.0.4
+    restart: unless-stopped
+    depends_on:
+      storage-permissions:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-homehub}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-homehub-secret}
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # web console
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # RustFS runs as uid 10001 and needs to own its data volume.
+  storage-permissions:
+    image: alpine:3.22
+    volumes:
+      - storage-data:/data
+    command: chown -R 10001:10001 /data
+    restart: "no"
+
+  # Creates the bucket once storage is healthy. Safe to run repeatedly.
+  storage-init:
+    image: amazon/aws-cli:2.27.50
+    depends_on:
+      storage:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-homehub}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-homehub-secret}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-homehub}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        aws --endpoint-url http://storage:9000 s3api head-bucket --bucket "$$S3_BUCKET" 2>/dev/null
+        || aws --endpoint-url http://storage:9000 s3 mb "s3://$$S3_BUCKET"
+    restart: "no"
+
+volumes:
+  postgres-data:
+  storage-data:
